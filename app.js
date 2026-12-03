@@ -419,11 +419,18 @@ function starteApp() {
   /* ---------- Synchronisation ---------- */
   function konfiguriert() { return !!(cfg.url && cfg.key && cfg.code); }
 
+  /* Neue Supabase-Schlüssel (sb_publishable_…) sind keine JWTs: sie gehören nur in den Header „apikey“.
+     Als „Authorization: Bearer“ geschickt, lehnt Supabase sie ab. Alte anon-Schlüssel (eyJ…) brauchen beide Header. */
+  function syncKoepfe() {
+    const h = { apikey: cfg.key, 'Content-Type': 'application/json' };
+    if (!/^sb_/.test(cfg.key)) h.Authorization = 'Bearer ' + cfg.key;
+    return h;
+  }
   async function rpc(name, koerper) {
     const basis = cfg.url.replace(/\/+$/, '');
     const antwort = await fetch(basis + '/rest/v1/rpc/' + name, {
       method: 'POST',
-      headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, 'Content-Type': 'application/json' },
+      headers: syncKoepfe(),
       body: JSON.stringify(koerper)
     });
     const text = await antwort.text();
@@ -1432,8 +1439,8 @@ function starteApp() {
       '<p>Trage auf <b>jedem</b> Gerät dieselben drei Angaben ein. Danach gleichen sich iPad und PC automatisch ab.</p>' +
       '<div class="feld"><label for="cfgUrl">Projekt-URL (Supabase)</label>' +
       '<input id="cfgUrl" type="url" placeholder="https://xxxxx.supabase.co" value="' + esc(cfg.url) + '"></div>' +
-      '<div class="feld"><label for="cfgKey">Anon-Key (öffentlicher Schlüssel)</label>' +
-      '<input id="cfgKey" type="text" placeholder="eyJhbGciOi..." value="' + esc(cfg.key) + '"></div>' +
+      '<div class="feld"><label for="cfgKey">Publishable Key oder Anon-Key (öffentlicher Schlüssel)</label>' +
+      '<input id="cfgKey" type="text" placeholder="sb_publishable_… oder eyJhbGciOi…" value="' + esc(cfg.key) + '"></div>' +
       '<div class="feld"><label for="cfgCode">Persönlicher Sync-Code (mindestens 12 Zeichen)</label>' +
       '<input id="cfgCode" class="code" type="text" value="' + esc(cfg.code) + '"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
@@ -3150,9 +3157,9 @@ function starteApp() {
   }
   /* ---------- Was ist neu (erscheint einmal nach jedem Update) ---------- */
   // Bei jedem Update: VERSION erhöhen (gleiche Nummer wie der Cache in sw.js) und NEUIGKEITEN anpassen.
-  const VERSION = 28.2;
+  const VERSION = 28.3;
   const NEUIGKEITEN = [
-    ['✨', 'KI-Korrekturstift', 'Neu in den Notizbüchern: Umkreise eine Rechnung, Frage oder einen Text und lass ihn von der KI prüfen. Außerdem gibt es beim Anlegen eines Notizbuchs jetzt einen Knopf „Ordner auswählen“.']
+    ['🔄', 'Synchronisation repariert', 'Die neuen Supabase-Schlüssel (beginnen mit sb_publishable_) funktionieren jetzt beim Abgleich zwischen deinen Geräten.']
   ];
   function neuDlgStil() {                       // gemeinsamer Stil für kleine Hinweis-Fenster (Neuigkeiten, Tour-Einladung)
     if (document.getElementById('neuDlgStil')) return;
