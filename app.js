@@ -3157,9 +3157,9 @@ function starteApp() {
   }
   /* ---------- Was ist neu (erscheint einmal nach jedem Update) ---------- */
   // Bei jedem Update: VERSION erhöhen (gleiche Nummer wie der Cache in sw.js) und NEUIGKEITEN anpassen.
-  const VERSION = 28.3;
+  const VERSION = 28.4;
   const NEUIGKEITEN = [
-    ['🔄', 'Synchronisation repariert', 'Die neuen Supabase-Schlüssel (beginnen mit sb_publishable_) funktionieren jetzt beim Abgleich zwischen deinen Geräten.']
+    ['🔒', 'Blatt fixieren', 'Neues Schloss oben im Notizbuch: Ist es zu, bleibt das Blatt stehen und du kannst nur noch schreiben. Nochmal tippen löst es wieder.']
   ];
   function neuDlgStil() {                       // gemeinsamer Stil für kleine Hinweis-Fenster (Neuigkeiten, Tour-Einladung)
     if (document.getElementById('neuDlgStil')) return;

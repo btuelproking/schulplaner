@@ -1118,12 +1118,14 @@
     if (u >= 1) E.anim = null;
   }
   function verschieben(dx, dy) {
+    if (E.fixiert) return;                          // Blatt fixiert: Wischen, Mausrad und Ziehen bewegen nichts
     const s = skala();
     E.cam.x -= dx / s; E.cam.y -= dy / s;
     kameraBegrenzen();
     planeAlles();
   }
   function zoomen(faktor, sx, sy) {
+    if (E.fixiert) return;
     const z = grenze(E.zoom * faktor, 0.5, 6);
     if (Math.abs(z - E.zoom) < 1e-6) return;
     const w = welt(sx, sy);
@@ -1429,6 +1431,7 @@
       if (linealTouchStart(e, pt)) return;
       if (E.zeiger !== null && E.zeigerTyp === 'pen') return;                // Handballen ignorieren
       if (E.zeiger !== null && E.zeigerTyp === 'touch') {                    // zweiter Finger beim Fingerschreiben
+        if (E.fixiert) return;                                               // Blatt fixiert: Strich weiterschreiben, nicht auf Zoomen umschalten
         const ersterAlt = E.strich && (E.strich.roh.length < 24 || performance.now() - E.strich.t0 < 250);
         if (ersterAlt || E.lasso) {
           E.strich = null; E.lasso = null;
@@ -1550,7 +1553,7 @@
       return;
     }
     traegheitStarten();
-    if (!E.stiftGesehen && !W.finger && !E.fingerHinweis && zeichnetWerkzeug() && tap && tap.max === 1) {
+    if (!E.fixiert && !E.stiftGesehen && !W.finger && !E.fingerHinweis && zeichnetWerkzeug() && tap && tap.max === 1) {
       E.fingerHinweis = true;
       toast('Mit dem Finger blätterst du. Schreiben geht mit dem Apple Pencil – oder im Menü ⋯ „Mit Finger schreiben“ einschalten.', false, 5200);
     }
@@ -1575,6 +1578,7 @@
     }
   }
   function traegheitStarten() {
+    if (E.fixiert) return;
     const v = E.verlauf || [];
     if (E.horiz && E.zoom <= 1.05) {
       let sx = 0; v.forEach(function (x) { sx += x.dx; });
@@ -2468,7 +2472,7 @@
   /* Beim Ziehen an den Bildschirmrand weiterscrollen – so erreicht man die nächste Seite */
   function randScrollen() {
     const z = E.ziehen;
-    if (!z || z.art !== 'verschieben' || !z.pt || z.rand) return;
+    if (E.fixiert || !z || z.art !== 'verschieben' || !z.pt || z.rand) return;
     const rand = 56, p = z.pt;
     let vx = 0, vy = 0;
     if (E.horiz) { if (p.x < rand) vx = 1; else if (p.x > E.vw - rand) vx = -1; }
@@ -3052,6 +3056,8 @@
     drehen: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
     suche: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     ordner: '<path d="M3.5 7.5a2 2 0 012-2h4l2 2.2h7a2 2 0 012 2v8.3a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+    schlossOffen: '<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8 10.5V7.4a4 4 0 017.7-1.5"/>',
+    schlossZu: '<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/><path d="M12 14.4v2.2"/>',
     lesezeichen: '<path d="M7 3.5h10a1 1 0 011 1V20.5l-6-4.2-6 4.2V4.5a1 1 0 011-1z"/>',
     kistift: '<path d="M4 20l1.2-4.2L15.6 5.4l3 3L8.2 18.8z"/><path d="M13.6 7.4l3 3"/><path d="M19 13.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor" stroke="none"/>',
     lineal: '<path d="M2.8 16.2L16.2 2.8l5 5L7.8 21.2z"/><path d="M6.6 12.4l1.9 1.9M9.1 9.9l1.2 1.2M11.6 7.4l1.9 1.9M14.1 4.9l1.2 1.2"/>',
@@ -3728,6 +3734,17 @@
   }
 
   /* ---------- Nur lesen ---------- */
+  /* Blatt fixieren: Schreiben geht normal weiter, aber Wischen, Zoomen und Mausrad bewegen das Blatt nicht.
+     Gilt nur, solange das Notizbuch offen ist – beim nächsten Öffnen ist es wieder frei. */
+  function fixierenUmschalten() {
+    E.fixiert = !E.fixiert;
+    if (E.fixiert) { E.traegheit = null; E.mausPan = null; E.verlauf = []; }
+    const b = E.el.root.querySelector('[data-nb-aktion=fixieren]'), text = E.fixiert ? 'Blatt wieder lösen' : 'Blatt fixieren';
+    b.classList.toggle('aktiv', E.fixiert);
+    b.setAttribute('aria-pressed', String(E.fixiert)); b.title = text;
+    b.innerHTML = icon(E.fixiert ? 'schlossZu' : 'schlossOffen');
+    toast(E.fixiert ? 'Blatt fixiert – du kannst nur noch schreiben' : 'Blatt wieder beweglich');
+  }
   function nurLesenUmschalten() {
     textBeenden(); auswahlAufheben();
     E.nurLesen = !E.nurLesen;
@@ -4091,6 +4108,7 @@
           '<div class="nb-buchtitel"></div>' +
           '<button class="nb-knopf" data-nb-aktion="seitenleiste" title="Seiten" aria-label="Seitenleiste">' + icon('seitenleiste') + '</button>' +
           '<button class="nb-knopf" data-nb-aktion="nurlesen" title="Nur lesen" aria-label="Nur lesen">' + icon('lesen') + '</button>' +
+          '<button class="nb-knopf" data-nb-aktion="fixieren" title="Blatt fixieren" aria-label="Blatt fixieren" aria-pressed="false">' + icon('schlossOffen') + '</button>' +
           '<div class="nb-werkzeuge">' + hauptLeisteHTML() + '</div>' +
           '<button class="nb-knopf nb-lz-knopf" data-nb-aktion="lesezeichen" title="Lesezeichen" aria-label="Lesezeichen">' + icon('lesezeichen') + '</button>' +
           '<button class="nb-knopf" data-nb-aktion="undo" title="Rückgängig" aria-label="Rückgängig">' + icon('undo') + '</button>' +
@@ -4160,6 +4178,7 @@
       else if (a === 'lesezeichen') lesezeichenPopover(b);
       else if (a === 'lineal') linealUmschalten();
       else if (a === 'nurlesen') nurLesenUmschalten();
+      else if (a === 'fixieren') fixierenUmschalten();
       else if (a === 'seitenleiste') seitenleisteUmschalten();
     });
     E.el.zeile2.addEventListener('click', zeile2Klick);
@@ -4199,7 +4218,7 @@
     else if ((e.key === 'Delete' || e.key === 'Backspace') && E.auswahl) auswahlLoeschen();
     else if (strg && (e.key === '+' || e.key === '=')) zoomen(1.2, E.vw / 2, E.vh / 2);
     else if (strg && e.key === '-') zoomen(1 / 1.2, E.vw / 2, E.vh / 2);
-    else if (strg && e.key === '0') { E.zoom = 1; kameraBegrenzen(); planeAlles(); }
+    else if (strg && e.key === '0') { if (!E.fixiert) E.zoom = 1; kameraBegrenzen(); planeAlles(); }
     else if (e.key === 'Escape') { if (E.textAktiv) textBeenden(); else if (E.popover) popoverSchliessen(); else if (E.auswahl) auswahlAufheben(); else erledigt = false; }
     else if (strg && e.key.toLowerCase() === 'n') { /* App-Kürzel im Editor abfangen */ }
     else erledigt = false;
@@ -4228,7 +4247,7 @@
       strich: null, radierer: null, lasso: null, auswahl: null, ziehen: null, versteckt: null,
       textAktiv: null, textNeu: null, textElemente: new Map(), textZiehen: null, textTipp: null, kachelTipp: false,
       popover: null, uebersicht: null, planen: {}, el: null, ro: null,
-      tapeOffen: new Set(), formZug: null, laserZug: null, nurLesen: false, leseTipp: null
+      tapeOffen: new Set(), formZug: null, laserZug: null, nurLesen: false, fixiert: false, leseTipp: null
     };
     if (!buch.seiten || buch.seiten.length !== seiten.length) seiten.forEach(function (s) { E.dirty.add(s.id); });
     document.documentElement.classList.add('nb-offen');
